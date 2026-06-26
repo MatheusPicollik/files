@@ -1,0 +1,98 @@
+version: '3.8'
+
+# =============================================================
+# Projeto: Infraestrutura Docker - Sistemas Operacionais
+# Serviços: app (Node.js) + db (MySQL)
+# Conceitos: redes, volumes, limites de recursos, usuário não-root
+# =============================================================
+
+services:
+
+  # -------------------------------------------------------
+  # Serviço 1: Aplicação Web Node.js
+  # -------------------------------------------------------
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: so-app
+    restart: unless-stopped
+
+    # Variáveis de ambiente: nome do aluno e conexão com banco
+    environment:
+      - ALUNO=Seu Nome Aqui
+      - PORT=3000
+      - DB_HOST=db
+      - DB_USER=souser
+      - DB_PASSWORD=sopassword
+      - DB_NAME=sodb
+
+    # Porta publicada para acesso externo (host:container)
+    ports:
+      - "3000:3000"
+
+    # Limitar uso de memória a 128 MB (conceito de gerenciamento de recursos)
+    mem_limit: 128m
+    memswap_limit: 128m
+
+    # Depende do banco de dados estar saudável antes de iniciar
+    depends_on:
+      db:
+        condition: service_healthy
+
+    # Conectar à rede dedicada do projeto
+    networks:
+      - so-network
+
+  # -------------------------------------------------------
+  # Serviço 2: Banco de Dados MySQL
+  # -------------------------------------------------------
+  db:
+    image: mysql:8.0
+    container_name: so-db
+    restart: unless-stopped
+
+    # Variáveis de ambiente do MySQL
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=sodb
+      - MYSQL_USER=souser
+      - MYSQL_PASSWORD=sopassword
+
+    # Limitar uso de memória a 128 MB
+    mem_limit: 128m
+    memswap_limit: 128m
+
+    # Volume persistente: dados sobrevivem ao restart do container
+    volumes:
+      - so-db-data:/var/lib/mysql
+
+    # Verificação de saúde do banco antes de liberar o app
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "souser", "-psopassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    # Conectar à mesma rede dedicada
+    networks:
+      - so-network
+
+# =============================================================
+# Rede dedicada do projeto
+# Isolamento: apenas containers desta rede se comunicam
+# =============================================================
+networks:
+  so-network:
+    driver: bridge
+    name: so-network
+
+# =============================================================
+# Volume persistente para dados do MySQL
+# Dados sobrevivem mesmo após parar/remover containers
+# =============================================================
+volumes:
+  so-db-data:
+    driver: local
+    name: so-db-data
